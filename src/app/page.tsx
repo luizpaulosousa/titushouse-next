@@ -1,65 +1,105 @@
-import Image from "next/image";
+import { OfferCard } from "@/components/OfferCard"
+import { SafeImage } from "@/components/SafeImage"
+import { Badge } from "@/components/Badge"
+import { fetchProdutosGrupos, amazonURL, amazonImageURL } from "@/lib/api"
+import type { Produto } from "@/types"
 
-export default function Home() {
+function flatten(grupos: Record<string, Produto[]>): Produto[] {
+  return Object.values(grupos).flat()
+}
+
+function findHero(produtos: Produto[]): Produto | null {
+  const comDesconto = produtos.filter(
+    (p) => p.preco && p.preco_original && p.preco < p.preco_original
+  )
+  if (comDesconto.length === 0) return produtos[0] ?? null
+  return comDesconto.sort(
+    (a, b) =>
+      (1 - a.preco! / a.preco_original!) - (1 - b.preco! / b.preco_original!)
+  )[comDesconto.length - 1]
+}
+
+export default async function HomePage() {
+  let produtos: Produto[] = []
+  try {
+    const grupos = await fetchProdutosGrupos()
+    produtos = flatten(grupos)
+  } catch {
+    // API offline — mostra empty state
+  }
+
+  const hero = findHero(produtos)
+  const discount =
+    hero?.preco && hero.preco_original
+      ? Math.round((1 - hero.preco / hero.preco_original) * 100)
+      : null
+  const heroHref = hero?.asin
+    ? amazonURL(hero.asin)
+    : `https://www.amazon.com.br/s?k=${encodeURIComponent(hero?.nome ?? "")}&tag=titusindica-20`
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <div className="mx-auto max-w-[1200px] px-4 py-8 lg:px-12">
+      {hero && (
+        <div className="mb-10 overflow-hidden rounded-xl border-2 border-primary bg-bg-card shadow-lg">
+          <div className="flex flex-col md:flex-row">
+            <div className="relative aspect-square w-full md:w-1/2">
+                <SafeImage
+                  src={hero.imagem_url ?? ""}
+                  fallbackSrc={hero.asin ? amazonImageURL(hero.asin) : undefined}
+                  alt={hero.nome}
+                  className="absolute inset-0 h-full w-full object-contain p-4"
+                />
+            </div>
+            <div className="flex flex-col justify-center gap-3 p-6 md:w-1/2">
+              <Badge variant="primary">Oferta do Dia</Badge>
+              <h2 className="text-2xl font-bold text-text-primary">
+                {hero.nome}
+              </h2>
+              <div className="flex items-baseline gap-3">
+                {hero.preco && (
+                  <span className="text-3xl font-bold text-text-primary">
+                    R$ {hero.preco.toLocaleString("pt-BR")}
+                  </span>
+                )}
+                {hero.preco_original && (
+                  <span className="text-lg text-price-original line-through">
+                    R$ {hero.preco_original.toLocaleString("pt-BR")}
+                  </span>
+                )}
+                {discount && discount > 0 && (
+                  <Badge variant="success">-{discount}%</Badge>
+                )}
+              </div>
+              <a
+                href={heroHref}
+                target="_blank"
+                rel="noopener sponsored"
+                className="inline-flex w-fit items-center gap-2 rounded-xl bg-cta px-6 py-3 text-base font-semibold text-cta-text shadow-sm transition-all hover:bg-cta-hover"
+              >
+                Ver na Amazon →
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {produtos.length === 0 ? (
+        <div className="flex flex-col items-center gap-4 py-20 text-center">
+          <h2 className="text-xl font-semibold text-text-primary">
+            Ainda não temos ofertas
+          </h2>
+          <p className="max-w-sm text-text-secondary">
+            Estamos selecionando os melhores descontos da Amazon. Volte em
+            breve — atualizamos as ofertas toda semana.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+          {produtos.map((produto) => (
+            <OfferCard key={produto.slug} produto={produto} />
+          ))}
         </div>
-      </main>
+      )}
     </div>
-  );
+  )
 }
